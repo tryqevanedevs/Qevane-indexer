@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a reproducible non-security defect
+title: "bug: "
+body:
+  - type: markdown
+    attributes:
+      value: "Do not report vulnerabilities or include credentials here. See SECURITY.md."
+  - type: input
+    id: commit
+    attributes:
+      label: Affected commit or version
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Use synthetic or redacted inputs.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and relevant redacted logs
