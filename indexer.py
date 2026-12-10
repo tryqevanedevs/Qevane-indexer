@@ -8,8 +8,16 @@ def rpc(url, method, params):
     body = json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode()
     request = urllib.request.Request(url, data=body, headers={"Content-Type":"application/json"})
     with urllib.request.urlopen(request, timeout=15) as response:
-        result = json.loads(response.read(8_000_001))
-    if result.get("id") != 1 or result.get("error") or result.get("result") is None:
+        raw = response.read(8_000_001)
+    return parse_rpc_response(raw)
+
+def parse_rpc_response(raw):
+    if len(raw) > 8_000_000:
+        raise ValueError("RPC response exceeds limit")
+    result = json.loads(raw)
+    if (not isinstance(result, dict) or result.get("jsonrpc") != "2.0"
+        or type(result.get("id")) is not int or result["id"] != 1
+        or "error" in result or result.get("result") is None):
         raise RuntimeError("RPC returned no valid result")
     return result["result"]
 
@@ -28,7 +36,11 @@ def hash32(value):
 
 def normalize(block):
     from datetime import datetime, timezone
+    if not isinstance(block, dict):
+        raise ValueError("Expected block object")
     timestamp = quantity(block["timestamp"]) * 1000
+    if timestamp > 253402300799999:
+        raise ValueError("Unsupported timestamp")
     used, limit = quantity(block["gasUsed"]), quantity(block["gasLimit"])
     if used > limit or not isinstance(block["transactions"],list):
         raise ValueError("Invalid block")
@@ -51,10 +63,13 @@ def main():
     parser.add_argument("--start",type=int,required=True)
     parser.add_argument("--end",type=int,required=True)
     parser.add_argument("--db",default="history.sqlite")
+    parser.add_argument("--chain-id",type=int,help="Reject a mismatched RPC chain ID")
     args=parser.parse_args()
     if not 0 <= args.start <= args.end or args.end-args.start >= 1000:
         parser.error("Choose an inclusive range of at most 1000 nonnegative blocks")
     chain=quantity(rpc(args.rpc,"eth_chainId",[]))
+    if args.chain_id is not None and chain != args.chain_id:
+        parser.error("RPC chain ID mismatch")
     with sqlite3.connect(args.db) as db:
         initialize(db)
         for n in range(args.start,args.end+1):
